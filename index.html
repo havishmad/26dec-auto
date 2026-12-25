@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sales Dashboard</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+<script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script src="config.js"></script>
+<style>
+  :root { --navy:#1F3864; --blue:#2E75B6; --teal:#2A9D8F; --bg:#F4F6FA; --card:#fff; --line:#E3E8F0; --ink:#1B2430; --muted:#6B7685; --red:#C0392B; --green:#1E8449; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:"DM Sans", Arial, sans-serif; background:var(--bg); color:var(--ink); }
+  [hidden] { display:none !important; }
+
+  /* Login */
+  #loginView { min-height:100vh; display:grid; place-items:center; padding:20px; }
+  .login-card { background:var(--card); width:100%; max-width:380px; padding:36px 32px; border-radius:14px; box-shadow:0 8px 30px rgba(31,56,100,.12); }
+  .login-card h1 { margin:0 0 4px; font-size:22px; color:var(--navy); }
+  .login-card p { margin:0 0 24px; color:var(--muted); font-size:14px; }
+  label { display:block; font-size:13px; font-weight:500; margin:14px 0 6px; }
+  input[type=email], input[type=password], input[type=search], select { width:100%; padding:10px 12px; border:1px solid var(--line); border-radius:8px; font:inherit; font-size:14px; background:#fff; }
+  input:focus, select:focus { outline:2px solid var(--blue); outline-offset:-1px; }
+  button { font:inherit; font-weight:500; border:0; border-radius:8px; padding:10px 18px; cursor:pointer; background:var(--navy); color:#fff; }
+  button:disabled { opacity:.6; cursor:default; }
+  .login-card button { width:100%; margin-top:22px; padding:12px; }
+  .error { color:var(--red); font-size:13px; min-height:18px; margin-top:12px; }
+
+  /* App */
+  header { background:var(--navy); color:#fff; padding:14px 28px; display:flex; align-items:center; justify-content:space-between; gap:12px; }
+  header h1 { font-size:18px; margin:0; }
+  header .right { display:flex; align-items:center; gap:14px; font-size:14px; }
+  header button { background:rgba(255,255,255,.15); padding:7px 14px; }
+  main { max-width:1200px; margin:0 auto; padding:24px 28px 48px; }
+  .toolbar { display:flex; align-items:end; justify-content:space-between; gap:16px; flex-wrap:wrap; margin-bottom:18px; }
+  .toolbar h2 { margin:0; font-size:20px; }
+  .toolbar .sub { color:var(--muted); font-size:14px; }
+  .slicers { display:flex; flex-wrap:wrap; gap:18px 28px; align-items:end; margin-bottom:20px; }
+  .s-label { display:block; font-size:13px; font-weight:500; color:var(--muted); margin-bottom:6px; }
+  .chips { display:flex; flex-wrap:wrap; gap:6px; }
+  .chip { background:#fff; color:var(--ink); border:1px solid #C5CFDD; padding:7px 14px; font-size:14px; }
+  .chip[aria-pressed=true] { background:var(--navy); border-color:var(--navy); color:#fff; }
+  .dates { display:flex; align-items:center; gap:8px; }
+  .dates input { padding:7px 10px; border:1px solid #C5CFDD; border-radius:8px; font:inherit; font-size:14px; }
+  .ghost { background:none; color:var(--blue); padding:8px 4px; margin-left:auto; }
+  button:focus-visible { outline:2px solid var(--blue); outline-offset:2px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:18px 20px; }
+  .admin { margin-bottom:20px; display:flex; align-items:center; gap:14px; flex-wrap:wrap; border-left:4px solid var(--blue); }
+  .admin strong { font-size:14px; }
+  .admin .hint { color:var(--muted); font-size:13px; flex-basis:100%; margin:0; }
+  .msg { font-size:13px; white-space:pre-line; flex-basis:100%; margin:0; }
+  .msg.ok { color:var(--green); } .msg.err { color:var(--red); }
+  .kpis { display:grid; grid-template-columns:repeat(4, 1fr); gap:16px; margin-bottom:20px; }
+  .kpi .label { color:var(--muted); font-size:13px; }
+  .kpi .value { font-size:26px; font-weight:700; color:var(--navy); margin-top:6px; }
+  .charts { display:grid; grid-template-columns:2fr 1.3fr; gap:16px; margin-bottom:20px; }
+  .charts .card h3, .table-card h3 { margin:0 0 12px; font-size:15px; }
+  .chart-box { position:relative; height:260px; }
+  #regionCard { grid-column:1 / -1; }
+  #regionCard .chart-box { height:200px; }
+  .table-head { display:flex; justify-content:space-between; align-items:center; gap:12px; margin-bottom:12px; flex-wrap:wrap; }
+  .table-head h3 { margin:0; }
+  .table-head input { width:240px; }
+  .table-wrap { max-height:460px; overflow:auto; border:1px solid var(--line); border-radius:8px; }
+  table { width:100%; border-collapse:collapse; font-size:14px; }
+  th { position:sticky; top:0; background:#EEF2F8; text-align:left; padding:10px 12px; font-weight:500; color:var(--navy); }
+  td { padding:9px 12px; border-top:1px solid var(--line); }
+  td.num, th.num { text-align:right; font-variant-numeric:tabular-nums; }
+  .pill { font-size:12px; padding:2px 10px; border-radius:20px; }
+  .pill.north { background:#E3EAF6; color:var(--navy); } .pill.south { background:#DDF2EF; color:#1B6F65; }
+  #status { color:var(--muted); font-size:14px; margin-bottom:12px; }
+  .muted { color:var(--muted); font-size:13px; }
+  .card { min-width:0; }
+  header { flex-wrap:wrap; } .card input[type=file] { max-width:100%; }
+  @media (max-width:860px) { .dates { flex-wrap:wrap; } .charts .card { overflow:hidden; } .charts { grid-template-columns:minmax(0,1fr) !important; } .kpis { grid-template-columns:repeat(2, 1fr); } .charts { grid-template-columns:1fr; } main, header { padding-left:16px; padding-right:16px; } }
+</style>
+</head>
+<body>
+
+<!-- Login -->
+<section id="loginView" hidden>
+  <form class="login-card" id="loginForm">
+    <h1>Sales Dashboard</h1>
+    <p>Sign in with the ID and password you were given.</p>
+    <label for="email">ID (email)</label>
+    <input type="email" id="email" autocomplete="username" required>
+    <label for="password">Password</label>
+    <input type="password" id="password" autocomplete="current-password" required>
+    <button type="submit" id="loginBtn">Sign in</button>
+    <div class="error" id="loginError"></div>
+  </form>
+</section>
+
+<!-- Dashboard -->
+<section id="appView" hidden>
+  <header>
+    <h1>Sales Dashboard</h1>
+    <div class="right"><span id="who"></span><button id="logoutBtn">Log out</button></div>
+  </header>
+  <main>
+    <div class="card admin" id="adminPanel" hidden>
+      <strong>Upload data</strong>
+      <input type="file" id="fileInput" accept=".xlsx,.xls,.csv">
+      <button id="uploadBtn">Upload &amp; replace</button>
+      <p class="hint">Columns must be: Order ID | Order Date | Region | Product | Sales (INR). Uploading replaces all existing data.</p>
+      <p class="msg" id="uploadMsg"></p>
+    </div>
+
+    <div class="toolbar">
+      <div><h2>Sales overview</h2><div class="sub" id="scopeLabel"></div></div>
+      <div class="sub" id="lastUpdated"></div>
+    </div>
+    <div class="card slicers">
+      <div class="slicer" id="regionSlicer" hidden><span class="s-label">Region</span><div class="chips" id="regionChips"></div></div>
+      <div class="slicer"><span class="s-label">Product</span><div class="chips" id="productChips"></div></div>
+      <div class="slicer"><span class="s-label">Date</span><div class="dates"><input type="date" id="dateFrom" aria-label="From date"><span class="muted">to</span><input type="date" id="dateTo" aria-label="To date"></div></div>
+      <button id="clearBtn" class="ghost">Clear slicers</button>
+    </div>
+    <div id="status"></div>
+
+    <div class="kpis">
+      <div class="card kpi"><div class="label">Total sales</div><div class="value" id="kpiTotal">–</div></div>
+      <div class="card kpi"><div class="label">Orders</div><div class="value" id="kpiOrders">–</div></div>
+      <div class="card kpi"><div class="label">Average order value</div><div class="value" id="kpiAvg">–</div></div>
+      <div class="card kpi"><div class="label">Top product</div><div class="value" id="kpiTop">–</div></div>
+    </div>
+
+    <div class="charts">
+      <div class="card"><h3>Sales by month</h3><div class="chart-box"><canvas id="chartMonth"></canvas></div></div>
+      <div class="card"><h3>Sales by product</h3><div class="chart-box"><canvas id="chartProduct"></canvas></div></div>
+      <div class="card" id="regionCard" hidden><h3>North vs South</h3><div class="chart-box"><canvas id="chartRegion"></canvas></div></div>
+    </div>
+
+    <div class="card table-card">
+      <div class="table-head">
+        <h3>Data <span class="muted" id="rowCount"></span></h3>
+        <input type="search" id="search" placeholder="Search order, product, date…">
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Order ID</th><th>Order Date</th><th>Region</th><th>Product</th><th class="num">Sales (INR)</th></tr></thead>
+          <tbody id="tableBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </main>
+</section>
+
+<script src="app.js"></script>
+</body>
+</html>
